@@ -1,0 +1,11 @@
+# Core test runner
+pytest>=8
+python-dotenv>=1.0
+
+# LLM client (talks to Ollama through its OpenAI-compatible API)
+openai>=1.40
+
+# Evaluation frameworks
+deepeval>=3.0
+ragas>=0.2
+langchain-ollama>=0.2   # lets Ragas use Ollama as judge + embeddings

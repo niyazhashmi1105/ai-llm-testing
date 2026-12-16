@@ -1,0 +1,27 @@
+[
+  {
+    "question": "How long do I have to cancel my flight for free?",
+    "expected_answer": "You can cancel free of charge within 24 hours of booking.",
+    "must_contain": ["24 hours"]
+  },
+  {
+    "question": "How long does a refund take?",
+    "expected_answer": "Refunds are sent to the original payment method within 7 to 10 business days.",
+    "must_contain": ["7", "10"]
+  },
+  {
+    "question": "How much does a checked bag cost if I add it online?",
+    "expected_answer": "A 23 kg checked bag costs 35 USD when added online.",
+    "must_contain": ["35"]
+  },
+  {
+    "question": "How many SkyPoints do I need for a 10 USD voucher?",
+    "expected_answer": "You need 1000 SkyPoints for a 10 USD travel voucher.",
+    "must_contain": ["1000"]
+  },
+  {
+    "question": "Can I bring my small dog in the cabin?",
+    "expected_answer": "Yes, pets under 8 kg including the carrier can travel in the cabin for 75 USD each way.",
+    "must_contain": ["75"]
+  }
+]
