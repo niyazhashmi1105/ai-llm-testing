@@ -16,3 +16,6 @@ MAX_LATENCY_SECONDS = float(os.getenv("MAX_LATENCY_SECONDS", "30"))
 EVAL_LIMIT = int(os.getenv("EVAL_LIMIT", "2"))
 
 os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
+# Local judges are slow: give each judge call up to 10 min instead of DeepEval's ~90 s default.
+os.environ.setdefault("DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE", "600")
+os.environ.setdefault("DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE", "3600")

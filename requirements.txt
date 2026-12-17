@@ -1,5 +1,4 @@
-# Core test runner
-pytest>=8
+# Settings
 python-dotenv>=1.0
 
 # LLM client (talks to Ollama through its OpenAI-compatible API)

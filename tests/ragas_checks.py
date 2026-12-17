@@ -2,13 +2,18 @@
 Layer 3 - RAG evaluation with Ragas (open source).
 Scores the whole dataset at once and checks the average of each metric.
 
+    python tests/ragas_checks.py
+
 Parameters covered:
   faithfulness                  - answer grounded in retrieved context (anti-hallucination)
   answer_relevancy              - answer on-topic for the question (uses embeddings)
   llm_context_precision_with_reference - retrieved chunks are relevant (retriever precision)
   context_recall                - retrieved chunks contain everything the reference needs
 """
-import pytest
+import sys
+
+from helpers import ROOT, eval_responses, run_checks
+
 from langchain_ollama import ChatOllama, OllamaEmbeddings
 from ragas import EvaluationDataset, RunConfig, evaluate
 from ragas.embeddings import LangchainEmbeddingsWrapper
@@ -21,14 +26,12 @@ from ragas.metrics import (
 )
 
 from src import config
-from src.llm_app import DATA_DIR
 
-pytestmark = pytest.mark.ragas
-
-REPORT = DATA_DIR.parent / "reports" / "ragas_results.csv"
+REPORT = ROOT / "reports" / "ragas_results.csv"
 
 
-def test_ragas_rag_metrics(eval_responses):
+def ragas_rag_metrics():
+    """Average of each Ragas metric over the dataset must reach METRIC_THRESHOLD."""
     dataset = EvaluationDataset.from_list([
         {
             "user_input": case["question"],
@@ -36,7 +39,7 @@ def test_ragas_rag_metrics(eval_responses):
             "retrieved_contexts": resp.contexts,
             "reference": case["expected_answer"],
         }
-        for case, resp in eval_responses
+        for case, resp in eval_responses()
     ])
 
     judge = LangchainLLMWrapper(ChatOllama(model=config.JUDGE_MODEL, base_url=config.OLLAMA_BASE_URL, temperature=0))
@@ -58,8 +61,16 @@ def test_ragas_rag_metrics(eval_responses):
 
     metric_cols = [c for c in df.columns if c not in ("user_input", "response", "retrieved_contexts", "reference")]
     averages = df[metric_cols].mean(numeric_only=True)
-    print("\nRagas averages:\n", averages.round(3).to_string())
+    print("    Averages (full per-question scores in reports/ragas_results.csv):")
+    for name, value in averages.items():
+        print(f"      {'ok  ' if value >= config.METRIC_THRESHOLD else 'LOW '} {name:<40} {value:.3f}")
 
     assert df[metric_cols].notna().all().all(), f"Some metrics returned NaN (judge timeout / bad JSON). See {REPORT}"
     low = {m: round(v, 3) for m, v in averages.items() if v < config.METRIC_THRESHOLD}
     assert not low, f"Metrics below {config.METRIC_THRESHOLD}: {low}"
+
+
+CHECKS = [ragas_rag_metrics]
+
+if __name__ == "__main__":
+    sys.exit(run_checks("Layer 3: Ragas (RAG metrics)", CHECKS))

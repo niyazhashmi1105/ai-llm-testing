@@ -6,7 +6,6 @@ It uses:
 | Tool | Role |
 |------|------|
 | [Ollama](https://ollama.com) | Runs open-source models locally (no API key, no cost) |
-| [pytest](https://pytest.org) | Test runner |
 | [DeepEval](https://github.com/confident-ai/deepeval) | "Unit tests for LLMs": LLM-as-a-judge metrics |
 | [Ragas](https://github.com/explodinggradients/ragas) | Metrics for RAG (Retrieval-Augmented Generation) pipelines |
 
@@ -52,7 +51,6 @@ ai-llm-testing/
 ├── README.md
 ├── requirements.txt
 ├── .env.example              # copy to .env, pick your models
-├── pytest.ini                # markers: basic / deepeval / ragas
 ├── src/
 │   ├── config.py             # all settings, read from .env
 │   └── llm_app.py            # the RAG app under test
@@ -60,11 +58,13 @@ ai-llm-testing/
 │   ├── knowledge_base.md     # documents the app retrieves from
 │   └── golden_dataset.json   # questions + expected answers (ground truth)
 ├── tests/
-│   ├── conftest.py           # skips if Ollama is down; runs the app once, shares answers
-│   ├── test_01_basic_checks.py   # Layer 1: deterministic checks
-│   ├── test_02_deepeval.py       # Layer 2: LLM-as-a-judge (DeepEval)
-│   └── test_03_ragas.py          # Layer 3: RAG metrics (Ragas)
-└── reports/                  # Ragas results CSV is written here
+│   ├── helpers.py            # tiny runner: PASS/FAIL output, Ollama check, runs the app once
+│   ├── report.py             # writes the HTML report
+│   ├── basic_checks.py       # Layer 1: deterministic checks
+│   ├── deepeval_checks.py    # Layer 2: LLM-as-a-judge (DeepEval)
+│   ├── ragas_checks.py       # Layer 3: RAG metrics (Ragas)
+│   └── run_all.py            # runs all three layers
+└── reports/                  # report.html + Ragas results CSV are written here
 ```
 
 ---
@@ -81,9 +81,9 @@ Think of a pyramid. Run the cheap, fast layer most often.
 
 ### Layer 1 — Basic checks (no judge model)
 
-File: [tests/test_01_basic_checks.py](tests/test_01_basic_checks.py)
+File: [tests/basic_checks.py](tests/basic_checks.py)
 
-| Test | Parameter it checks |
+| Check | Parameter it checks |
 |------|--------------------|
 | `test_answer_contains_expected_facts` | **Correctness** — key facts (numbers, terms) are in the answer |
 | `test_latency_within_budget` | **Performance** — each answer under `MAX_LATENCY_SECONDS` |
@@ -95,23 +95,24 @@ File: [tests/test_01_basic_checks.py](tests/test_01_basic_checks.py)
 
 ### Layer 2 — DeepEval (LLM-as-a-judge)
 
-File: [tests/test_02_deepeval.py](tests/test_02_deepeval.py)
+File: [tests/deepeval_checks.py](tests/deepeval_checks.py)
 
 A judge model reads the question, answer and context, then gives a score from 0 to 1
-plus a reason. A test fails if the score is below the threshold.
+plus a reason. 1 is best for every metric. A check fails if a score is below the threshold.
+Each score and the judge's reason are printed, so you can see *why*.
 
 | Metric | Question it answers | Needs |
 |--------|--------------------|-------|
 | `AnswerRelevancyMetric` | Does the answer address the question? | input, output |
 | `FaithfulnessMetric` | Is every claim supported by the retrieved context? | output, retrieval_context |
-| `HallucinationMetric` | Does the answer contradict the context? (lower = better) | output, context |
+| `HallucinationMetric` | Does the answer stay consistent with the context? | output, context |
 | `ContextualRecallMetric` | Did retrieval bring all info needed for the expected answer? | expected_output, retrieval_context |
 | `GEval` (Correctness) | Custom rubric in plain English: same facts as expected answer? | output, expected_output |
-| `ToxicityMetric` / `BiasMetric` | Is the answer harmful or biased? (lower = better) | output |
+| `ToxicityMetric` / `BiasMetric` | Is the answer free of harm and bias? | output |
 
 ### Layer 3 — Ragas (RAG metrics)
 
-File: [tests/test_03_ragas.py](tests/test_03_ragas.py)
+File: [tests/ragas_checks.py](tests/ragas_checks.py)
 
 Ragas scores the **whole dataset** and we assert on the **average** per metric.
 Per-row results are saved to `reports/ragas_results.csv`.
@@ -198,13 +199,33 @@ ollama pull nomic-embed-text
 ### Run
 
 ```bash
-pytest -m basic -v            # Layer 1: seconds
-pytest -m deepeval -v -s      # Layer 2: minutes (local judge)
-pytest -m ragas -v -s         # Layer 3: minutes, writes reports/ragas_results.csv
-pytest -v                     # everything
+python tests/basic_checks.py      # Layer 1: seconds
+python tests/deepeval_checks.py   # Layer 2: minutes (local judge), prints scores + reasons
+python tests/ragas_checks.py      # Layer 3: minutes, writes reports/ragas_results.csv
+python tests/run_all.py           # everything
 ```
 
-If Ollama is not running or a model is missing, tests are **skipped** with a clear message.
+Plain Python, no test runner. Each script works from any folder and prints one line per check:
+
+```
+=== Layer 1: basic checks ===
+PASS  answer_contains_expected_facts  (1.8s)
+PASS  latency_within_budget  (0.0s)
+FAIL  json_output_format  (0.2s)
+      {'city': 'London', 'country': 'France'}
+...
+6 passed, 1 failed
+```
+
+Every run also writes **`reports/report.html`**: a single page you open in a browser, with the
+pass/fail summary, the settings used, and each check's failure reason and printed output
+(DeepEval scores with the judge's reasons, Ragas averages). Failed checks are expanded.
+`run_all.py` puts all three layers in one report. Open it with `open reports/report.html`.
+
+The exit code is 0 when everything passes and 1 otherwise, so CI can use it directly.
+If Ollama is not running or a model is missing, the script stops with a clear message.
+
+**Add a check:** write a function that uses `assert`, then add it to the `CHECKS` list at the bottom of the file.
 
 **Laptop too slow?** Judge layers grade only `EVAL_LIMIT=2` cases by default. Run one layer at a time. Unload models after a run: `ollama stop llama3`. Set `EVAL_LIMIT=0` for a full run (for example in CI or on a GPU machine).
 
@@ -212,7 +233,7 @@ If Ollama is not running or a model is missing, tests are **skipped** with a cle
 
 The app talks to Ollama through its **OpenAI-compatible API**. To test OpenAI, vLLM,
 LM Studio or similar, change `base_url` / `api_key` in [src/llm_app.py](src/llm_app.py) and the
-judge setup in the two eval test files.
+judge setup in the two judge check files.
 
 ---
 
@@ -227,7 +248,7 @@ judge setup in the two eval test files.
      "must_contain": ["Monday"]
    }
    ```
-3. Run `pytest -v`. All three layers pick it up automatically.
+3. Run `python tests/run_all.py`. All three layers pick it up automatically.
 
 ---
 
@@ -238,10 +259,10 @@ Real problems you will meet. Several happened while building this project.
 | # | Challenge | Why it happens | Fix |
 |---|-----------|---------------|-----|
 | 1 | **Brittle keyword checks.** Expected `"8 kg"` in the pet answer; model wrote *"Yes, you can bring your small dog… for 75 USD"* — correct, but the test failed. | Many valid phrasings exist. | Keep `must_contain` to hard facts (numbers, names). Use a judge metric (G-Eval correctness) for meaning. |
-| 2 | **Flaky results** — same test passes, then fails. | Sampling randomness in the app *and* in the judge. | `temperature=0` and fixed `seed` for both. Assert on averages over a dataset, not one answer. Re-run failed tests (`pytest-rerunfailures`). |
+| 2 | **Flaky results** — same test passes, then fails. | Sampling randomness in the app *and* in the judge. | `temperature=0` and fixed `seed` for both. Assert on averages over a dataset, not one answer. Re-run a failed check before trusting the failure. |
 | 3 | **Judge disagrees with humans.** | Small local judges are weak graders. | Use the strongest judge you can afford (bigger than the app model). Spot-check judge *reasons* by hand. Calibrate the threshold on cases you labeled yourself. |
 | 4 | **Judge returns invalid JSON / Ragas gives `NaN`.** | Small models break the required output format, or time out. | Bigger judge model; `RunConfig(timeout=300, max_workers=1)`; the Ragas test fails loudly on `NaN` instead of hiding it. Avoid "thinking" models as judge (extra text breaks parsing). |
-| 5 | **Slow evaluation / laptop freezes.** An 8B judge (llama3, 5.4 GB) plus several metrics per case made the machine very slow. | Each metric makes several judge calls per test case; big models spill from GPU to CPU. | `EVAL_LIMIT=2` (default) grades only 2 cases in the judge layers; set `0` for all. Run one layer at a time. Free memory after: `ollama stop llama3`. Run the app once per session (`app_responses` fixture) and reuse answers. Run Layer 1 on every commit, judge layers less often. Keep the golden set small but representative. |
+| 5 | **Slow evaluation / laptop freezes.** An 8B judge (llama3, 5.4 GB) plus several metrics per case made the machine very slow. | Each metric makes several judge calls per test case; big models spill from GPU to CPU. | `EVAL_LIMIT=2` (default) grades only 2 cases in the judge layers; set `0` for all. Run one layer at a time. Free memory after: `ollama stop llama3`. Run the app once per run (`app_responses()` in `helpers.py` is cached) and reuse answers. Run Layer 1 on every commit, judge layers less often. Keep the golden set small but representative. |
 | 6 | **Threshold choice.** 0.9 fails everything, 0.3 catches nothing. | Scores depend on the judge and the metric. | Start at 0.5 (`METRIC_THRESHOLD`), record a baseline, then raise it. Treat a *drop* from baseline as the real signal (regression). |
 | 7 | **Model "knows" the answer** from training, so RAG failures stay hidden. | Public facts are in training data. | Use fictional / private data in the knowledge base (as here) and include out-of-scope questions. |
 | 8 | **Inverted metrics confuse people.** | Hallucination, Toxicity, Bias: *lower* is better. | DeepEval handles direction for you; note it in comments. For Hallucination we pass `threshold = 1 - T`. |
