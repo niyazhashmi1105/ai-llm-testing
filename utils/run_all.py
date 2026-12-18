@@ -1,13 +1,14 @@
 """
-Run all three layers in order:  python tests/run_all.py
+Run all three layers in order:  python utils/run_all.py
 Each layer can also be run on its own, e.g.  python tests/basic_checks.py
 """
 import sys
+from pathlib import Path
 
-import basic_checks
-import deepeval_checks
-import ragas_checks
-from helpers import run_checks
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # project root
+
+from tests import basic_checks, deepeval_checks, ragas_checks  # noqa: E402
+from utils.helpers import run_checks  # noqa: E402
 
 codes = [
     run_checks("Layer 1: basic checks", basic_checks.CHECKS),

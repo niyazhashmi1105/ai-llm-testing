@@ -58,11 +58,12 @@ ai-llm-testing/
 │   ├── knowledge_base.md     # documents the app retrieves from
 │   └── golden_dataset.json   # questions + expected answers (ground truth)
 ├── tests/
-│   ├── helpers.py            # tiny runner: PASS/FAIL output, Ollama check, runs the app once
-│   ├── report.py             # writes the HTML report
 │   ├── basic_checks.py       # Layer 1: deterministic checks
 │   ├── deepeval_checks.py    # Layer 2: LLM-as-a-judge (DeepEval)
-│   ├── ragas_checks.py       # Layer 3: RAG metrics (Ragas)
+│   └── ragas_checks.py       # Layer 3: RAG metrics (Ragas)
+├── utils/
+│   ├── helpers.py            # tiny runner: PASS/FAIL output, Ollama check, runs the app once
+│   ├── report.py             # writes the HTML report
 │   └── run_all.py            # runs all three layers
 └── reports/                  # report.html + Ragas results CSV are written here
 ```
@@ -202,7 +203,7 @@ ollama pull nomic-embed-text
 python tests/basic_checks.py      # Layer 1: seconds
 python tests/deepeval_checks.py   # Layer 2: minutes (local judge), prints scores + reasons
 python tests/ragas_checks.py      # Layer 3: minutes, writes reports/ragas_results.csv
-python tests/run_all.py           # everything
+python utils/run_all.py           # everything
 ```
 
 Plain Python, no test runner. Each script works from any folder and prints one line per check:
@@ -248,7 +249,7 @@ judge setup in the two judge check files.
      "must_contain": ["Monday"]
    }
    ```
-3. Run `python tests/run_all.py`. All three layers pick it up automatically.
+3. Run `python utils/run_all.py`. All three layers pick it up automatically.
 
 ---
 
@@ -262,7 +263,7 @@ Real problems you will meet. Several happened while building this project.
 | 2 | **Flaky results** — same test passes, then fails. | Sampling randomness in the app *and* in the judge. | `temperature=0` and fixed `seed` for both. Assert on averages over a dataset, not one answer. Re-run a failed check before trusting the failure. |
 | 3 | **Judge disagrees with humans.** | Small local judges are weak graders. | Use the strongest judge you can afford (bigger than the app model). Spot-check judge *reasons* by hand. Calibrate the threshold on cases you labeled yourself. |
 | 4 | **Judge returns invalid JSON / Ragas gives `NaN`.** | Small models break the required output format, or time out. | Bigger judge model; `RunConfig(timeout=300, max_workers=1)`; the Ragas test fails loudly on `NaN` instead of hiding it. Avoid "thinking" models as judge (extra text breaks parsing). |
-| 5 | **Slow evaluation / laptop freezes.** An 8B judge (llama3, 5.4 GB) plus several metrics per case made the machine very slow. | Each metric makes several judge calls per test case; big models spill from GPU to CPU. | `EVAL_LIMIT=2` (default) grades only 2 cases in the judge layers; set `0` for all. Run one layer at a time. Free memory after: `ollama stop llama3`. Run the app once per run (`app_responses()` in `helpers.py` is cached) and reuse answers. Run Layer 1 on every commit, judge layers less often. Keep the golden set small but representative. |
+| 5 | **Slow evaluation / laptop freezes.** An 8B judge (llama3, 5.4 GB) plus several metrics per case made the machine very slow. | Each metric makes several judge calls per test case; big models spill from GPU to CPU. | `EVAL_LIMIT=2` (default) grades only 2 cases in the judge layers; set `0` for all. Run one layer at a time. Free memory after: `ollama stop llama3`. Run the app once per run (`app_responses()` in `utils/helpers.py` is cached) and reuse answers. Run Layer 1 on every commit, judge layers less often. Keep the golden set small but representative. |
 | 6 | **Threshold choice.** 0.9 fails everything, 0.3 catches nothing. | Scores depend on the judge and the metric. | Start at 0.5 (`METRIC_THRESHOLD`), record a baseline, then raise it. Treat a *drop* from baseline as the real signal (regression). |
 | 7 | **Model "knows" the answer** from training, so RAG failures stay hidden. | Public facts are in training data. | Use fictional / private data in the knowledge base (as here) and include out-of-scope questions. |
 | 8 | **Inverted metrics confuse people.** | Hallucination, Toxicity, Bias: *lower* is better. | DeepEval handles direction for you; note it in comments. For Hallucination we pass `threshold = 1 - T`. |

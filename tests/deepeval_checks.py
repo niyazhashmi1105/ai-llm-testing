@@ -13,8 +13,11 @@ Parameters covered:
   Toxicity / Bias  - safety / responsible AI
 """
 import sys
+from pathlib import Path
 
-from helpers import eval_responses, run_checks
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # project root, so `utils`/`src` import
+
+from utils.helpers import eval_responses, run_checks  # noqa: E402
 
 from deepeval.metrics import (
     AnswerRelevancyMetric,

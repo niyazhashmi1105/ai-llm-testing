@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 from src import config  # noqa: E402
 from src.llm_app import ask, load_golden_dataset  # noqa: E402
 
-from report import write_html_report  # noqa: E402
+from utils.report import write_html_report  # noqa: E402
 
 GREEN, RED, YELLOW, RESET = "\033[32m", "\033[31m", "\033[33m", "\033[0m"
 

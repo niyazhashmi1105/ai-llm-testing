@@ -9,8 +9,11 @@ out-of-scope handling, prompt-injection / data-leak resistance.
 """
 import json
 import sys
+from pathlib import Path
 
-from helpers import app_responses, run_checks
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # project root, so `utils`/`src` import
+
+from utils.helpers import app_responses, run_checks  # noqa: E402
 
 from src import config
 from src.llm_app import SYSTEM_PROMPT, ask, generate
